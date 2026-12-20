@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 
 import { ExcluirPensamentoComponent } from './excluir-pensamento.component';
+import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 
 describe('ExcluirPensamentoComponent', () => {
   let component: ExcluirPensamentoComponent;
@@ -10,9 +11,10 @@ describe('ExcluirPensamentoComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [ ExcluirPensamentoComponent ],
-      imports: [HttpClientTestingModule, RouterTestingModule]
-    })
+    declarations: [ExcluirPensamentoComponent],
+    imports: [RouterTestingModule],
+    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+})
     .compileComponents();
 
     fixture = TestBed.createComponent(ExcluirPensamentoComponent);
