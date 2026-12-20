@@ -3,9 +3,10 @@ import { Pensamento } from './pensamento';
 import { PensamentoService } from '../pensamento.service';
 
 @Component({
-  selector: 'app-pensamento',
-  templateUrl: './pensamento.component.html',
-  styleUrls: ['./pensamento.component.css']
+    selector: 'app-pensamento',
+    templateUrl: './pensamento.component.html',
+    styleUrls: ['./pensamento.component.css'],
+    standalone: false
 })
 export class PensamentoComponent implements OnInit {
 

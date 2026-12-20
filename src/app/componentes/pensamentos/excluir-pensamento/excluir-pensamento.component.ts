@@ -4,9 +4,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Pensamento } from '../pensamento/pensamento';
 
 @Component({
-  selector: 'app-excluir-pensamento',
-  templateUrl: './excluir-pensamento.component.html',
-  styleUrls: ['./excluir-pensamento.component.css']
+    selector: 'app-excluir-pensamento',
+    templateUrl: './excluir-pensamento.component.html',
+    styleUrls: ['./excluir-pensamento.component.css'],
+    standalone: false
 })
 export class ExcluirPensamentoComponent implements OnInit {
   pensamento: Pensamento = {

@@ -4,9 +4,10 @@ import { PensamentoService } from '../pensamento.service';
 import { Router } from '@angular/router';
 
 @Component({
-  selector: 'app-listar-pensamento',
-  templateUrl: './listar-pensamento.component.html',
-  styleUrls: ['./listar-pensamento.component.css']
+    selector: 'app-listar-pensamento',
+    templateUrl: './listar-pensamento.component.html',
+    styleUrls: ['./listar-pensamento.component.css'],
+    standalone: false
 })
 export class ListarPensamentoComponent implements OnInit {
 

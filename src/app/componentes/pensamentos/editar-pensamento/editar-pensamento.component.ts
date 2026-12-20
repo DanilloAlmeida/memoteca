@@ -5,9 +5,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 
 @Component({
-  selector: 'app-editar-pensamento',
-  templateUrl: './editar-pensamento.component.html',
-  styleUrls: ['./editar-pensamento.component.css']
+    selector: 'app-editar-pensamento',
+    templateUrl: './editar-pensamento.component.html',
+    styleUrls: ['./editar-pensamento.component.css'],
+    standalone: false
 })
 export class EditarPensamentoComponent implements OnInit {
 
