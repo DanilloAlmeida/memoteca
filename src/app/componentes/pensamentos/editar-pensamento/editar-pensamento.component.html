@@ -2,117 +2,116 @@
   <header class="header">
     <h2>Adicione um <br> pensamento</h2>
   </header>
-  <form [formGroup]="formulario" *ngIf="formulario">
-    <label for="pensamento">Pensamento</label>
-    <textarea
-      class="input"
-      id="pensamento"
-      formControlName="conteudo"
-      placeholder="O que você está pensando?"
-    ></textarea>
-
-    <div class="mensagem__erro" *ngIf="formulario.get('conteudo')?.errors && formulario.get('conteudo')?.touched">
-      Pensamento é obrigatório
-    </div>
-
-    <label for="autoria">Autoria ou fonte</label>
-    <input
-      type="text"
-      class="input"
-      id="autoria"
-      formControlName="autoria"
-      placeholder="Digite a autoria ou fonte do pensamento"
-    >
-    <div class="mensagem__erro"
-    *ngIf="formulario.get('autoria')?.errors?.['required'] && formulario.get('autoria')?.touched">
-      Autoria ou fonte é obrigatória
-    </div>
-
-    <div class="mensagem__erro"
-    *ngIf="formulario.get('autoria')?.errors?.['minlength']">
-      Autoria ou fonte deve ter pelo menos 3 caracteres
-    </div>
-
-    <label for="modelo">Selecione o modelo do card</label>
-    <div class="container-radio">
-
-      <div class="radio-modelo">
-        <label for="modelo1">
-          <input
-            type="radio"
-            id="modelo1"
-            value="modelo1"
-            formControlName="modelo"
+  @if (formulario) {
+    <form [formGroup]="formulario">
+      <label for="pensamento">Pensamento</label>
+      <textarea
+        class="input"
+        id="pensamento"
+        formControlName="conteudo"
+        placeholder="O que você está pensando?"
+      ></textarea>
+      @if (formulario.get('conteudo')?.errors && formulario.get('conteudo')?.touched) {
+        <div class="mensagem__erro">
+          Pensamento é obrigatório
+        </div>
+      }
+      <label for="autoria">Autoria ou fonte</label>
+      <input
+        type="text"
+        class="input"
+        id="autoria"
+        formControlName="autoria"
+        placeholder="Digite a autoria ou fonte do pensamento"
+        >
+      @if (formulario.get('autoria')?.errors?.['required'] && formulario.get('autoria')?.touched) {
+        <div class="mensagem__erro"
           >
-          <div class="custom-radio">
-            <span></span>
+          Autoria ou fonte é obrigatória
+        </div>
+      }
+      @if (formulario.get('autoria')?.errors?.['minlength']) {
+        <div class="mensagem__erro"
+          >
+          Autoria ou fonte deve ter pelo menos 3 caracteres
+        </div>
+      }
+      <label for="modelo">Selecione o modelo do card</label>
+      <div class="container-radio">
+        <div class="radio-modelo">
+          <label for="modelo1">
+            <input
+              type="radio"
+              id="modelo1"
+              value="modelo1"
+              formControlName="modelo"
+              >
+            <div class="custom-radio">
+              <span></span>
+            </div>
+            <span>Modelo1</span>
+          </label>
+          Prévia:
+          <div class="modelo modelo1 ff-roboto-mono">
+            <img src="../../../../assets/imagens/modelo1.png" alt="Aspas Azuis">
+            <p class="conteudo">{{ formulario.get('conteudo')?.value }}</p>
+            <p class="conteudo"> <b> {{ formulario.get('autoria')?.value  }} </b></p>
           </div>
-          <span>Modelo1</span>
-        </label>
-        Prévia:
-        <div class="modelo modelo1 ff-roboto-mono">
-          <img src="../../../../assets/imagens/modelo1.png" alt="Aspas Azuis">
-          <p class="conteudo">{{ formulario.get('conteudo')?.value }}</p>
-
-          <p class="conteudo"> <b> {{ formulario.get('autoria')?.value  }} </b></p>
+        </div>
+        <div class="radio-modelo">
+          <label for="modelo2">
+            <input
+              type="radio"
+              id="modelo2"
+              value="modelo2"
+              formControlName="modelo"
+              >
+            <div class="custom-radio">
+              <span></span>
+            </div>
+            <span>Modelo2</span>
+          </label>
+          Prévia:
+          <div class="modelo modelo2 ff-roboto-mono">
+            <img src="../../../../assets/imagens/modelo2.png" alt="Aspas azul claro">
+            <p class="conteudo">{{ formulario.get('conteudo')?.value }}</p>
+            <p class="conteudo"> <b> {{ formulario.get('autoria')?.value }} </b></p>
+          </div>
+        </div>
+        <div class="radio-modelo">
+          <label for="modelo3">
+            <input
+              type="radio"
+              id="modelo3"
+              value="modelo3"
+              formControlName="modelo"
+              >
+            <div class="custom-radio">
+              <span></span>
+            </div>
+            <span>Modelo3</span>
+          </label>
+          Prévia:
+          <div class="modelo modelo3 ff-roboto-mono">
+            <img src="../../../../assets/imagens/modelo3.png" alt="Aspas verdes">
+            <p class="conteudo">{{ formulario.get('conteudo')?.value }}</p>
+            <p class="conteudo"> <b> {{ formulario.get('autoria')?.value }} </b></p>
+          </div>
         </div>
       </div>
-
-      <div class="radio-modelo">
-        <label for="modelo2">
-          <input
-            type="radio"
-            id="modelo2"
-            value="modelo2"
-            formControlName="modelo"
-          >
-          <div class="custom-radio">
-            <span></span>
-          </div>
-          <span>Modelo2</span>
-        </label>
-        Prévia:
-        <div class="modelo modelo2 ff-roboto-mono">
-          <img src="../../../../assets/imagens/modelo2.png" alt="Aspas azul claro">
-          <p class="conteudo">{{ formulario.get('conteudo')?.value }}</p>
-          <p class="conteudo"> <b> {{ formulario.get('autoria')?.value }} </b></p>
-        </div>
+      <div class="acoes">
+        <button
+          type="button"
+          [disabled]="!formulario.valid"
+          [ngClass]="habilitarBotao()"
+          (click)="editarPensamento()" class="botao">
+          Salvar
+        </button>
+        <button type="button" (click)="cancelar()" class="botao">Cancelar</button>
       </div>
-
-      <div class="radio-modelo">
-        <label for="modelo3">
-          <input
-            type="radio"
-            id="modelo3"
-            value="modelo3"
-            formControlName="modelo"
-          >
-          <div class="custom-radio">
-            <span></span>
-          </div>
-          <span>Modelo3</span>
-        </label>
-        Prévia:
-        <div class="modelo modelo3 ff-roboto-mono">
-          <img src="../../../../assets/imagens/modelo3.png" alt="Aspas verdes">
-          <p class="conteudo">{{ formulario.get('conteudo')?.value }}</p>
-          <p class="conteudo"> <b> {{ formulario.get('autoria')?.value }} </b></p>
-        </div>
-      </div>
-    </div>
-    <div class="acoes">
-      <button
-      type="button"
-      [disabled]="!formulario.valid"
-      [ngClass]="habilitarBotao()"
-      (click)="editarPensamento()" class="botao">
-        Salvar
-      </button>
-
-      <button type="button" (click)="cancelar()" class="botao">Cancelar</button>
-    </div>
-  </form>
- </section>
+    </form>
+  }
+</section>
 
 
 

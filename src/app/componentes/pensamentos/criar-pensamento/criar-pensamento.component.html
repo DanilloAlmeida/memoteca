@@ -1,4 +1,4 @@
- <section class="container criar-pensamentos ff-inter">
+<section class="container criar-pensamentos ff-inter">
   <header class="header">
     <h2>Adicione um <br> pensamento</h2>
   </header>
@@ -11,9 +11,11 @@
       formControlName="conteudo"
       placeholder="O que você está pensando?"
       >
-    <div class="mensagem__erro" *ngIf="formulario.get('conteudo')?.errors && formulario.get('conteudo')?.touched">
-      Pensamento é obrigatório
-    </div>
+    @if (formulario.get('conteudo')?.errors && formulario.get('conteudo')?.touched) {
+      <div class="mensagem__erro">
+        Pensamento é obrigatório
+      </div>
+    }
 
     <label for="autoria">Autoria ou fonte</label>
     <input
@@ -22,15 +24,19 @@
       id="autoria"
       formControlName="autoria"
       placeholder="Digite a autoria ou fonte do pensamento"
-    >
-    <div class="mensagem__erro"
-    *ngIf="formulario.get('autoria')?.errors?.['required'] && formulario.get('autoria')?.touched">
-      Autoria ou fonte é obrigatória
-    </div>
-    <div class="mensagem__erro"
-    *ngIf="formulario.get('autoria')?.errors?.['minlength']">
-      Autoria ou fonte deve ter pelo menos 3 caracteres
-    </div>
+      >
+    @if (formulario.get('autoria')?.errors?.['required'] && formulario.get('autoria')?.touched) {
+      <div class="mensagem__erro"
+        >
+        Autoria ou fonte é obrigatória
+      </div>
+    }
+    @if (formulario.get('autoria')?.errors?.['minlength']) {
+      <div class="mensagem__erro"
+        >
+        Autoria ou fonte deve ter pelo menos 3 caracteres
+      </div>
+    }
     <label for="modelo">Selecione o modelo do card</label>
     <div class="container-radio">
 
@@ -41,7 +47,7 @@
             id="modelo1"
             value="modelo1"
             formControlName="modelo"
-          >
+            >
           <div class="custom-radio">
             <span></span>
           </div>
@@ -62,7 +68,7 @@
             id="modelo2"
             value="modelo2"
             formControlName="modelo"
-          >
+            >
           <div class="custom-radio">
             <span></span>
           </div>
@@ -83,7 +89,7 @@
             id="modelo3"
             value="modelo3"
             formControlName="modelo"
-          >
+            >
           <div class="custom-radio">
             <span></span>
           </div>
@@ -98,16 +104,16 @@
       </div>
     </div>
     <div class="acoes">
-        <button
+      <button
         [disabled]="!formulario.valid"
         [ngClass]="habilitarBotao()"
         (click)="criarPensamento()" class="botao">
-          Salvar
+        Salvar
       </button>
       <button (click)="cancelar()" class="botao">Cancelar</button>
     </div>
   </form>
- </section>
+</section>
 
 
 
