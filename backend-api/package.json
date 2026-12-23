@@ -9,7 +9,7 @@
   },
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "npm run clean && esbuild src/handlers --bundle --platform=node --target=node24 --format=cjs --outdir=dist --outbase=src/handlers --packages=external",
+    "build": "npm run clean && esbuild 'src/handlers/*.ts' --bundle --platform=node --target=node24 --format=cjs --outdir=dist --outbase=src/handlers --packages=external",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest"
