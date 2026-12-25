@@ -3,11 +3,15 @@ import {
   DeleteCommand,
   GetCommand,
   PutCommand,
+  ScanCommand,
   UpdateCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
 
-import type { PensamentoRepository } from '../application/pensamento-repository.js';
+import type {
+  ParametrosListagemPensamentos,
+  PensamentoRepository,
+} from '../application/pensamento-repository.js';
 import type { NovoPensamento, Pensamento } from '../domain/pensamento.js';
 
 const ID_RESERVADO = 0;
@@ -25,8 +29,37 @@ export class DynamoDBPensamentoRepository implements PensamentoRepository {
     private readonly nomeTabela: string,
   ) {}
 
-  async listar(): Promise<Pensamento[]> {
-    throw new Error('A operação listar ainda não foi implementada.');
+  async listar(parametros?: ParametrosListagemPensamentos): Promise<Pensamento[]> {
+    const itens: Pensamento[] = [];
+    let exclusiveStartKey: Record<string, unknown> | undefined;
+
+    do {
+      const resposta = await this.cliente.send(
+        new ScanCommand({
+          TableName: this.nomeTabela,
+          ...(exclusiveStartKey === undefined
+            ? {}
+            : { ExclusiveStartKey: exclusiveStartKey }),
+        }),
+      );
+
+      itens.push(...((resposta.Items ?? []) as Pensamento[]));
+      exclusiveStartKey = resposta.LastEvaluatedKey;
+    } while (exclusiveStartKey !== undefined);
+
+    const termo = parametros?.q?.trim();
+    const filtroTextual = termo && termo.length >= 3 ? termo.toLowerCase() : undefined;
+
+    return itens
+      .filter((pensamento) => pensamento.id !== ID_RESERVADO)
+      .filter((pensamento) => parametros?.favorito !== true || pensamento.favorito)
+      .filter((pensamento) => {
+        if (!filtroTextual) return true;
+
+        return [pensamento.conteudo, pensamento.autoria, pensamento.modelo].some((campo) =>
+          campo.toLowerCase().includes(filtroTextual),
+        );
+      });
   }
 
   async buscarPorId(id: number): Promise<Pensamento | undefined> {

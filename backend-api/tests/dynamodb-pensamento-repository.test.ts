@@ -3,6 +3,7 @@ import {
   DeleteCommand,
   GetCommand,
   PutCommand,
+  ScanCommand,
   UpdateCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
@@ -24,12 +25,13 @@ function comandoEnviado(cliente: DynamoDBDocumentClient) {
     | UpdateCommand
     | DeleteCommand
     | PutCommand
+    | ScanCommand
     | undefined;
 }
 
 function comandosEnviados(cliente: DynamoDBDocumentClient) {
   return vi.mocked(cliente.send).mock.calls.map(([comando]) => comando) as Array<
-    GetCommand | UpdateCommand | DeleteCommand | PutCommand
+    GetCommand | UpdateCommand | DeleteCommand | PutCommand | ScanCommand
   >;
 }
 
@@ -56,6 +58,115 @@ const novoPensamento: NovoPensamento = {
 };
 
 describe('DynamoDBPensamentoRepository', () => {
+  describe('listar', () => {
+    it('consulta uma página e informa a tabela configurada', async () => {
+      const cliente = criarCliente();
+      vi.mocked(cliente.send).mockResolvedValue({ Items: [pensamento] } as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.listar()).resolves.toEqual([pensamento]);
+
+      expect(cliente.send).toHaveBeenCalledTimes(1);
+      const comando = comandoEnviado(cliente);
+      expect(comando).toBeInstanceOf(ScanCommand);
+      expect(comando?.input).toEqual({ TableName: 'Memoteca' });
+    });
+
+    it('percorre todas as páginas usando LastEvaluatedKey como ExclusiveStartKey', async () => {
+      const chaveSeguinte = { id: 10 };
+      const primeiro = { ...pensamento, id: 10 };
+      const segundo = { ...pensamento, id: 9 };
+      const cliente = criarCliente();
+      vi.mocked(cliente.send)
+        .mockResolvedValueOnce({ Items: [primeiro], LastEvaluatedKey: chaveSeguinte } as never)
+        .mockResolvedValueOnce({ Items: [segundo] } as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.listar()).resolves.toEqual([primeiro, segundo]);
+
+      const comandos = comandosEnviados(cliente);
+      expect(comandos).toHaveLength(2);
+      expect(comandos[0]).toBeInstanceOf(ScanCommand);
+      expect(comandos[0]?.input).toEqual({ TableName: 'Memoteca' });
+      expect(comandos[1]?.input).toEqual({
+        TableName: 'Memoteca',
+        ExclusiveStartKey: chaveSeguinte,
+      });
+    });
+
+    it('continua a paginação quando uma página não tem itens, mas possui cursor', async () => {
+      const chaveSeguinte = { id: 10 };
+      const ultimo = { ...pensamento, id: 9 };
+      const cliente = criarCliente();
+      vi.mocked(cliente.send)
+        .mockResolvedValueOnce({ Items: [], LastEvaluatedKey: chaveSeguinte } as never)
+        .mockResolvedValueOnce({ Items: [ultimo] } as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.listar()).resolves.toEqual([ultimo]);
+      expect(cliente.send).toHaveBeenCalledTimes(2);
+      expect(comandosEnviados(cliente)[1]?.input).toMatchObject({
+        ExclusiveStartKey: chaveSeguinte,
+      });
+    });
+
+    it('acumula os itens de todas as páginas e exclui o item reservado id=0', async () => {
+      const itemReservado = { id: 0 } as Pensamento;
+      const primeiro = { ...pensamento, id: 32 };
+      const segundo = { ...pensamento, id: 31 };
+      const cliente = criarCliente();
+      vi.mocked(cliente.send)
+        .mockResolvedValueOnce({
+          Items: [itemReservado, primeiro],
+          LastEvaluatedKey: { id: 31 },
+        } as never)
+        .mockResolvedValueOnce({ Items: [segundo] } as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.listar()).resolves.toEqual([primeiro, segundo]);
+    });
+
+    it('retorna lista vazia quando não há pensamentos', async () => {
+      const cliente = criarCliente();
+      vi.mocked(cliente.send).mockResolvedValue({ Items: [] } as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.listar()).resolves.toEqual([]);
+    });
+
+    it('propaga erros inesperados do DynamoDB', async () => {
+      const falha = new Error('falha no Scan');
+      const cliente = criarCliente();
+      vi.mocked(cliente.send).mockRejectedValue(falha);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.listar()).rejects.toBe(falha);
+    });
+
+    it('preserva filtros textuais e de favorito do repositório em memória', async () => {
+      const correspondencia = {
+        ...pensamento,
+        id: 32,
+        conteudo: 'Angular no backend',
+        favorito: true,
+      };
+      const naoFavorito = { ...pensamento, id: 31, conteudo: 'Angular outra', favorito: false };
+      const cliente = criarCliente();
+      vi.mocked(cliente.send).mockResolvedValue({
+        Items: [correspondencia, naoFavorito],
+      } as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(
+        repositorio.listar({ q: '  ANG  ', favorito: true }),
+      ).resolves.toEqual([correspondencia]);
+      await expect(repositorio.listar({ q: 'an', favorito: false })).resolves.toEqual([
+        correspondencia,
+        naoFavorito,
+      ]);
+    });
+  });
+
   describe('buscarPorId', () => {
     it('envia GetCommand com tabela e chave e retorna o pensamento', async () => {
       const cliente = criarCliente();
