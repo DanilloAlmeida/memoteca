@@ -2,13 +2,17 @@ import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import {
   DeleteCommand,
   GetCommand,
+  PutCommand,
   UpdateCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { Pensamento } from '../src/domain/pensamento.js';
-import { DynamoDBPensamentoRepository } from '../src/infrastructure/dynamodb-pensamento-repository.js';
+import type { NovoPensamento, Pensamento } from '../src/domain/pensamento.js';
+import {
+  ContadorIdsInvalidoError,
+  DynamoDBPensamentoRepository,
+} from '../src/infrastructure/dynamodb-pensamento-repository.js';
 
 function criarCliente() {
   return { send: vi.fn() } as unknown as DynamoDBDocumentClient;
@@ -19,7 +23,14 @@ function comandoEnviado(cliente: DynamoDBDocumentClient) {
     | GetCommand
     | UpdateCommand
     | DeleteCommand
+    | PutCommand
     | undefined;
+}
+
+function comandosEnviados(cliente: DynamoDBDocumentClient) {
+  return vi.mocked(cliente.send).mock.calls.map(([comando]) => comando) as Array<
+    GetCommand | UpdateCommand | DeleteCommand | PutCommand
+  >;
 }
 
 function erroCondicional() {
@@ -35,6 +46,13 @@ const pensamento: Pensamento = {
   autoria: 'Ana',
   modelo: 'modelo2',
   favorito: true,
+};
+
+const novoPensamento: NovoPensamento = {
+  conteudo: 'Nova ideia',
+  autoria: 'Ana',
+  modelo: 'modelo1',
+  favorito: false,
 };
 
 describe('DynamoDBPensamentoRepository', () => {
@@ -135,6 +153,129 @@ describe('DynamoDBPensamentoRepository', () => {
       const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
 
       await expect(repositorio.atualizar(pensamento)).rejects.toBe(falha);
+    });
+  });
+
+  describe('criar', () => {
+    it('incrementa o contador e cria o pensamento com ID 32', async () => {
+      const cliente = criarCliente();
+      vi.mocked(cliente.send)
+        .mockResolvedValueOnce({ Attributes: { ultimoId: 32 } } as never)
+        .mockResolvedValueOnce({} as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.criar(novoPensamento)).resolves.toEqual({
+        id: 32,
+        ...novoPensamento,
+      });
+
+      expect(cliente.send).toHaveBeenCalledTimes(2);
+      expect(comandosEnviados(cliente)[0]).toBeInstanceOf(UpdateCommand);
+      expect(comandosEnviados(cliente)[1]).toBeInstanceOf(PutCommand);
+    });
+
+    it('usa ADD para incrementar atomicamente o contador com ReturnValues UPDATED_NEW', async () => {
+      const cliente = criarCliente();
+      vi.mocked(cliente.send)
+        .mockResolvedValueOnce({ Attributes: { ultimoId: 32 } } as never)
+        .mockResolvedValueOnce({} as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await repositorio.criar(novoPensamento);
+
+      const comando = comandosEnviados(cliente)[0] as UpdateCommand;
+      expect(comando.input).toEqual({
+        TableName: 'Memoteca',
+        Key: { id: 0 },
+        UpdateExpression: 'ADD #ultimoId :incremento',
+        ConditionExpression:
+          'attribute_exists(#id) AND #id = :idReservado AND attribute_exists(#ultimoId) AND attribute_type(#ultimoId, :tipoNumero)',
+        ExpressionAttributeNames: {
+          '#id': 'id',
+          '#ultimoId': 'ultimoId',
+        },
+        ExpressionAttributeValues: {
+          ':incremento': 1,
+          ':idReservado': 0,
+          ':tipoNumero': 'N',
+        },
+        ReturnValues: 'UPDATED_NEW',
+      });
+    });
+
+    it('insere somente os campos do pensamento e impede sobrescrita do ID', async () => {
+      const cliente = criarCliente();
+      vi.mocked(cliente.send)
+        .mockResolvedValueOnce({ Attributes: { ultimoId: 32 } } as never)
+        .mockResolvedValueOnce({} as never);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await repositorio.criar(novoPensamento);
+
+      const comando = comandosEnviados(cliente)[1] as PutCommand;
+      expect(comando.input).toEqual({
+        TableName: 'Memoteca',
+        Item: { id: 32, ...novoPensamento },
+        ConditionExpression: 'attribute_not_exists(#id)',
+        ExpressionAttributeNames: { '#id': 'id' },
+      });
+    });
+
+    it.each([
+      ['item reservado ausente', 'O item reservado'],
+      ['ultimoId ausente', 'ultimoId'],
+      ['ultimoId não numérico', 'ultimoId'],
+    ])('falha explicitamente quando o contador está inválido (%s)', async () => {
+      const cliente = criarCliente();
+      vi.mocked(cliente.send).mockRejectedValue(erroCondicional());
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.criar(novoPensamento)).rejects.toBeInstanceOf(
+        ContadorIdsInvalidoError,
+      );
+      expect(cliente.send).toHaveBeenCalledTimes(1);
+      expect(comandosEnviados(cliente)[0]).toBeInstanceOf(UpdateCommand);
+    });
+
+    it.each([undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '32'])(
+      'interrompe a criação quando o DynamoDB retorna ID inválido (%s)',
+      async (id) => {
+        const cliente = criarCliente();
+        vi.mocked(cliente.send).mockResolvedValueOnce({
+          Attributes: id === undefined ? {} : { ultimoId: id },
+        } as never);
+        const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+        await expect(repositorio.criar(novoPensamento)).rejects.toBeInstanceOf(
+          ContadorIdsInvalidoError,
+        );
+        expect(cliente.send).toHaveBeenCalledTimes(1);
+        expect(comandosEnviados(cliente)[0]).toBeInstanceOf(UpdateCommand);
+      },
+    );
+
+    it('propaga erro inesperado durante o incremento', async () => {
+      const falha = new Error('falha de rede');
+      const cliente = criarCliente();
+      vi.mocked(cliente.send).mockRejectedValue(falha);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.criar(novoPensamento)).rejects.toBe(falha);
+      expect(cliente.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('propaga erro da inserção sem tentar reverter o contador', async () => {
+      const falha = new Error('falha ao inserir pensamento');
+      const cliente = criarCliente();
+      vi.mocked(cliente.send)
+        .mockResolvedValueOnce({ Attributes: { ultimoId: 32 } } as never)
+        .mockRejectedValueOnce(falha);
+      const repositorio = new DynamoDBPensamentoRepository(cliente, 'Memoteca');
+
+      await expect(repositorio.criar(novoPensamento)).rejects.toBe(falha);
+      expect(cliente.send).toHaveBeenCalledTimes(2);
+      expect(comandosEnviados(cliente)[0]).toBeInstanceOf(UpdateCommand);
+      expect(comandosEnviados(cliente)[1]).toBeInstanceOf(PutCommand);
     });
   });
 

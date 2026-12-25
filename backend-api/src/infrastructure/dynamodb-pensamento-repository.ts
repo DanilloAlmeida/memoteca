@@ -2,6 +2,7 @@ import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import {
   DeleteCommand,
   GetCommand,
+  PutCommand,
   UpdateCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
@@ -10,6 +11,13 @@ import type { PensamentoRepository } from '../application/pensamento-repository.
 import type { NovoPensamento, Pensamento } from '../domain/pensamento.js';
 
 const ID_RESERVADO = 0;
+
+export class ContadorIdsInvalidoError extends Error {
+  constructor(message: string, readonly causa?: unknown) {
+    super(message);
+    this.name = 'ContadorIdsInvalidoError';
+  }
+}
 
 export class DynamoDBPensamentoRepository implements PensamentoRepository {
   constructor(
@@ -36,8 +44,65 @@ export class DynamoDBPensamentoRepository implements PensamentoRepository {
     return item;
   }
 
-  async criar(_pensamento: NovoPensamento): Promise<Pensamento> {
-    throw new Error('A operação criar ainda não foi implementada.');
+  async criar(pensamento: NovoPensamento): Promise<Pensamento> {
+    let novoId: unknown;
+    try {
+      const respostaContador = await this.cliente.send(
+        new UpdateCommand({
+          TableName: this.nomeTabela,
+          Key: { id: ID_RESERVADO },
+          UpdateExpression: 'ADD #ultimoId :incremento',
+          ConditionExpression:
+            'attribute_exists(#id) AND #id = :idReservado AND attribute_exists(#ultimoId) AND attribute_type(#ultimoId, :tipoNumero)',
+          ExpressionAttributeNames: {
+            '#id': 'id',
+            '#ultimoId': 'ultimoId',
+          },
+          ExpressionAttributeValues: {
+            ':incremento': 1,
+            ':idReservado': ID_RESERVADO,
+            ':tipoNumero': 'N',
+          },
+          ReturnValues: 'UPDATED_NEW',
+        }),
+      );
+      novoId = respostaContador.Attributes?.ultimoId;
+    } catch (erro) {
+      if (erro instanceof ConditionalCheckFailedException) {
+        throw new ContadorIdsInvalidoError(
+          'O item reservado ou o atributo ultimoId está ausente ou inválido.',
+          erro,
+        );
+      }
+      throw erro;
+    }
+
+    if (typeof novoId !== 'number' || !Number.isSafeInteger(novoId) || novoId <= 0) {
+      throw new ContadorIdsInvalidoError(
+        'O DynamoDB retornou um ID inválido ao incrementar o contador.',
+      );
+    }
+
+    const criado: Pensamento = {
+      id: novoId,
+      conteudo: pensamento.conteudo,
+      autoria: pensamento.autoria,
+      modelo: pensamento.modelo,
+      favorito: pensamento.favorito,
+    };
+
+    await this.cliente.send(
+      new PutCommand({
+        TableName: this.nomeTabela,
+        Item: criado,
+        ConditionExpression: 'attribute_not_exists(#id)',
+        ExpressionAttributeNames: {
+          '#id': 'id',
+        },
+      }),
+    );
+
+    return criado;
   }
 
   async atualizar(pensamento: Pensamento): Promise<Pensamento | undefined> {
